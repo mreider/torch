@@ -2,6 +2,21 @@
 (function () {
 'use strict';
 var M = window.Torch, cv = document.getElementById('c'), ctx = cv.getContext('2d');
+var TOUCH = window.matchMedia('(pointer:coarse)').matches;
+var world = document.createElement('canvas'); world.width = 1280; world.height = 840;
+var main = ctx, wctx = world.getContext('2d'), cam = null, view = { phone: false };
+function layout() {
+  var w = window.innerWidth, h = window.innerHeight, phone = TOUCH && Math.min(w, h) < 600;
+  view = { phone: phone, w: w, h: h, dpr: Math.min(window.devicePixelRatio || 1, 3), wide: w > h };
+  document.body.classList.toggle('phone', phone);
+  if (!phone) { cv.width = 1280; cv.height = 840; cv.style.width = cv.style.height = ''; cam = null; return; }
+  view.ch = view.wide ? h : h - (document.getElementById('pad').offsetHeight || 80);
+  cv.width = Math.round(w * view.dpr); cv.height = Math.round(view.ch * view.dpr);
+  cv.style.width = w + 'px'; cv.style.height = view.ch + 'px';
+  cam = null;
+}
+window.addEventListener('resize', layout); window.addEventListener('orientationchange', function () { setTimeout(layout, 300); });
+layout();
 var W = 640, H = 420, LOOKS = ['torch', 'bea', 'gus', 'nigel', 'dot', 'vince', 'kim', 'chad'], HUNG = { pinata: 1, lantern: 1 };
 var img = {}, pending = 0;
 function load(name) { pending++; var i = new Image(); i.onload = i.onerror = function () { pending--; }; i.src = 'img/' + name + '.png'; img[name] = i; }
@@ -77,6 +92,7 @@ Array.prototype.forEach.call(document.querySelectorAll('#pad button'), function 
   b.addEventListener('pointerdown', function (e) { e.preventDefault(); if (k === 'fire') press(); else { audio(); keys[k] = true; } });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (n) { b.addEventListener(n, function () { keys[k] = false; }); });
 });
+window.addEventListener('touchend', audio);
 cv.addEventListener('pointerdown', function () { if (screen === 'title' || g.state !== 'play') press(); else audio(); });
 function input() {
   var i = { dx: (keys.right ? 1 : 0) - (keys.left ? 1 : 0), up: keys.up, down: keys.down, fire: fireQueued };
@@ -206,17 +222,34 @@ function label(s, x, y, size, col, align, noShadow) {
 }
 function panel(x, y, w, h) { px(x - 2, y - 2, w + 4, h + 4, '#0a0414'); px(x, y, w, h, '#ffb020'); px(x + 2, y + 2, w - 4, h - 4, '#1a1040'); }
 function burned() { return g.things.filter(function (t) { return t.state === 'done'; }).length + (g.hair.state === 'done' ? 1 : 0); }
-function hud() {
+function hud(W) {
   px(0, 0, W, 24, '#0a0414cc');
   label('SCORE ' + g.score, 10, 17, 14, '#fff8e8');
   label('BURNED ' + burned() + '/' + (g.things.length + 1), W / 2, 17, 14, '#ffb020', 'center');
   label('BEST ' + best, W - 10, 17, 14, '#8ad0ff', 'right');
 }
 
+/* ---------- the phone camera ---------- */
+function camera(dt) {
+  var vw = view.wide ? 400 : 240, scale = view.w / vw, vh = view.ch / scale;
+  var p = M.pos(g.player), wh = M.where(g.player), room = M.roomAt(wh.floor, p.x);
+  var cx = Math.max(vw / 2 - 30, Math.min(W - vw / 2 + 30, p.x));
+  if (room[2] - room[1] + 12 <= vw) cx = Math.max(room[2] + 6 - vw / 2, Math.min(room[1] - 6 + vw / 2, cx));
+  var top = vh >= H ? (H - vh) / 2 : Math.max(0, Math.min(H + 30 - vh, p.y + (view.wide ? 45 : 36) - vh));
+  if (!cam) cam = { x: cx, y: top };
+  var k = 1 - Math.exp(-dt * 9); cam.x += (cx - cam.x) * k; cam.y += (top - cam.y) * k;
+  var z = scale * view.dpr;
+  main.setTransform(1, 0, 0, 1, 0, 0); main.imageSmoothingEnabled = false;
+  main.fillStyle = '#0b0820'; main.fillRect(0, 0, cv.width, cv.height);
+  main.fillStyle = '#0e2c22'; main.fillRect(0, Math.round((H - cam.y) * z), cv.width, cv.height);
+  main.drawImage(world, Math.round((vw / 2 - cam.x) * z), Math.round(-cam.y * z), Math.round(W * z), Math.round(H * z));
+}
+
 /* ---------- the frame ---------- */
 function draw(dt) {
+  ctx = view.phone ? wctx : main;
   ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.imageSmoothingEnabled = false;
-  if (pending) { px(0, 0, W, H, '#0b0820'); return; }
+  if (pending) { px(0, 0, W, H, '#0b0820'); if (view.phone) camera(dt); return; }
   ctx.drawImage(img.house, 0, 0);
   /* party lights in the living room */
   ctx.save(); ctx.beginPath(); ctx.rect(104, 238, 192, 140); ctx.clip(); ctx.globalCompositeOperation = 'lighter';
@@ -256,30 +289,38 @@ function draw(dt) {
     if (o.text === 'x') { if (o.t < 0.7) { ctx.globalAlpha = 1 - o.t / 0.7; px(o.x - 5, y - 3, 10, 6, '#a8a2c0'); px(o.x - 3, y - 6, 6, 12, '#a8a2c0'); ctx.globalAlpha = 1; label('✕', o.x, y + 4, 11, '#fff8e8', 'center'); } }
     else label(o.text, o.x, y, 15, '#ffd84a', 'center');
   });
-  hud();
+  /* from here on: the screen. On phones U is the screen measured in text-sized units */
+  var UW = W, UH = H, end = screen !== 'title' && g.state !== 'play';
+  if (end && g.state === 'caught' && g.t - endT < 1.2) {
+    var w = M.pos(g.watcher), dark = ctx.createRadialGradient((w.x + at.x) / 2, at.y - 30, 50, (w.x + at.x) / 2, at.y - 30, 230);
+    dark.addColorStop(0, 'rgba(6,3,14,0)'); dark.addColorStop(1, 'rgba(6,3,14,.75)');
+    ctx.fillStyle = dark; ctx.fillRect(0, 24, W, H - 24);
+  }
+  if (view.phone) {
+    camera(dt); ctx = main;
+    var u = view.wide ? Math.min(1.15, view.h / 340) : Math.min(1.25, view.w / 320);
+    ctx.setTransform(view.dpr * u, 0, 0, view.dpr * u, 0, 0); UW = view.w / u; UH = view.ch / u;
+  }
+  var mid = UW / 2;
+  hud(UW);
+  /* sideways, the game-over box sits at the top so you can see who caught you */
+  ctx.translate(mid - 320, !view.phone ? 0 : view.wide ? (end ? 30 - 140 : Math.max(30, UH / 2 - 90) - 112) : Math.max(30, UH / 2 - 160) - 112);
 
   if (screen === 'title') {
-    panel(170, 112, 300, 180);
-    label('TORCH', W / 2, 158, 44, '#ffb020', 'center');
-    label('Light up the party. Don\'t be seen.', W / 2, 184, 13, '#fff8e8', 'center');
-    label('ARROWS / WASD   move, stairs', W / 2, 214, 12, '#8ad0ff', 'center');
-    label('ENTER / SPACE   lighter', W / 2, 232, 12, '#8ad0ff', 'center');
-    label('M               sound', W / 2, 250, 12, '#8ad0ff', 'center');
-    if (Math.floor(clock * 2) % 2 === 0) label('PRESS ENTER', W / 2, 278, 16, '#ffd84a', 'center');
+    panel(view.phone ? 182 : 170, 112, view.phone ? 276 : 300, 180);
+    label('TORCH', 320, 158, 44, '#ffb020', 'center');
+    label('Light up the party. Don\'t be seen.', 320, 184, view.phone ? 12 : 13, '#fff8e8', 'center');
+    (TOUCH ? ['\u25C0 \u25B6   move', '\u25B2 \u25BC   stairs', 'LIGHT   lighter'] : ['ARROWS / WASD   move, stairs', 'ENTER / SPACE   lighter', 'M               sound'])
+      .forEach(function (line, i) { label(line, 320, 214 + i * 18, 12, '#8ad0ff', 'center'); });
+    if (Math.floor(clock * 2) % 2 === 0) label(TOUCH ? 'TAP TO START' : 'PRESS ENTER', 320, 278, 16, '#ffd84a', 'center');
   } else if (g.state !== 'play') {
-    var since = g.t - endT;
-    if (g.state === 'caught') {
-      var w = M.pos(g.watcher), dark = ctx.createRadialGradient((w.x + at.x) / 2, at.y - 30, 50, (w.x + at.x) / 2, at.y - 30, 230);
-      dark.addColorStop(0, 'rgba(6,3,14,0)'); dark.addColorStop(1, 'rgba(6,3,14,.75)');
-      if (since < 1.2) { ctx.fillStyle = dark; ctx.fillRect(0, 24, W, H - 24); }
-    }
-    if (since > 1) {
+    if (g.t - endT > 1) {
       var won = g.state === 'won';
-      panel(180, 140, 280, 128);
-      label(won ? 'PARTY\'S OVER' : 'BUSTED', W / 2, 176, 30, won ? '#ffd84a' : '#ff6a4a', 'center');
-      label(won ? 'Time bonus ' + g.bonus : 'You were seen.', W / 2, 200, 13, '#fff8e8', 'center');
-      label('SCORE ' + g.score + (newBest ? '  NEW BEST' : ''), W / 2, 226, 15, '#8ad0ff', 'center');
-      label('ENTER to play again', W / 2, 252, 12, '#fff8e8', 'center');
+      panel(182, 140, 276, 128);
+      label(won ? 'PARTY\'S OVER' : 'BUSTED', 320, 176, 30, won ? '#ffd84a' : '#ff6a4a', 'center');
+      label(won ? 'Time bonus ' + g.bonus : 'You were seen.', 320, 200, 13, '#fff8e8', 'center');
+      label('SCORE ' + g.score + (newBest ? '  NEW BEST' : ''), 320, 226, 15, '#8ad0ff', 'center');
+      label(TOUCH ? 'TAP to play again' : 'ENTER to play again', 320, 252, 12, '#fff8e8', 'center');
     }
   }
 }
