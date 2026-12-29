@@ -7,7 +7,8 @@ Open `index.html` from a web server (GitHub Pages works as is). No build step.
 - Arrows or WASD: move, and climb the stairs
 - Enter or Space: lighter
 - M: sound on or off
-- Gamepads and touch screens work too
+- Phones: the view follows Torch (turn sideways for a wider one), tap to start
+- Gamepads work too
 
 ## Rules
 You are Torch. Find what burns and light it while nobody in the room is facing you. One life.
