@@ -256,6 +256,13 @@ function draw(dt) {
   ['255,60,160', '60,220,255', '255,220,60'].forEach(function (c, i) { glow(200 + Math.sin(clock * (0.9 + i * 0.35) + i * 2) * 80, 320 + Math.cos(clock * 1.3 + i) * 40, 38, c, 0.14); });
   ctx.restore(); ctx.globalCompositeOperation = 'source-over';
   g.things.forEach(drawThing);
+  var left = g.things.filter(function (t) { return t.state === 'ok'; });
+  if (g.state === 'play' && left.length + (g.hair.state === 'ok' ? 1 : 0) <= 2) {   /* the last two twinkle */
+    if (Math.floor(clock * 3) % 3 === 0) {
+      left.forEach(function (t) { star(t.x + 8, M.FLOOR_Y[t.floor] - t.lift - img[t.kind].height + 4, 4, '#ffd84a'); });
+      if (g.hair.state === 'ok') { var h = M.pos(g.guests[0]); star(h.x + 7, h.y - 56, 4, '#ffd84a'); }
+    }
+  }
   if (g.state === 'play') g.guests.forEach(cone);
   g.guests.forEach(function (q) { drawPerson(q, q.look, false); });
   drawPerson(g.player, 'torch', true);

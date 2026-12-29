@@ -12,8 +12,8 @@ var SINKS = [{ floor: 0, x: 590, face: 1 }, { floor: 1, x: 228, face: -1 }];
 var THINGS = [['mailbox', 0, 36, 0], ['wreath', 0, 84, 26], ['poster', 0, 128, 46], ['news', 0, 216, 17], ['scarf', 0, 372, 13],
   ['cloth', 0, 446, 0], ['pinata', 0, 492, 56], ['towels', 0, 550, 29], ['curtain', 1, 44, 24], ['laundry', 1, 150, 0],
   ['tp', 1, 240, 6], ['papers', 1, 455, 22], ['lantern', 1, 582, 58]];
-var GUESTS = [['bea', 0, 240], ['gus', 0, 480], ['nigel', 1, 420], ['dot', 1, 120], ['vince', 0, 180], ['kim', 0, 560], ['chad', 1, 560]];
-var T = { speed: 82, climb: 0.75, reach: 17, flick: 0.8, hairFlick: 0.5, fizz: 0.45, guestSpeed: 30, warn: 0.55,
+var GUESTS = [['bea', 0, 240], ['gus', 0, 480], ['nigel', 1, 420], ['dot', 1, 120], ['vince', 0, 180], ['kim', 0, 560]];
+var T = { speed: 82, climb: 0.75, reach: 17, flick: 0.55, hairFlick: 0.4, fizz: 0.3, guestSpeed: 26, sight: 120, hairReach: 34, warn: 0.55,
   burnOut: 25, smell: 6, fill: 1.4, throwTime: 0.7 };
 
 function roomAt(floor, x) { var list = ROOMS[floor]; for (var i = 0; i < list.length; i++) if (x < list[i][2]) return list[i]; return list[list.length - 1]; }
@@ -31,12 +31,13 @@ function create(seed) {
   return g;
 }
 
-/* can this guest see Torch right now? same room, and Torch is on the side they face */
+/* can this guest see Torch right now? same room, on the side they face, and no further than the light cone reaches */
 function sees(g, q) {
   if (q.state === 'hair' || (q.look === 'bea' && g.hair.state === 'fire')) return false;
   var a = where(q), b = where(g.player);
   if (a.floor !== b.floor || a.room !== b.room) return false;
-  return (pos(g.player).x - pos(q).x) * q.face > -3;
+  var ahead = (pos(g.player).x - pos(q).x) * q.face;
+  return ahead > -3 && ahead < T.sight;
 }
 
 /* one step towards floor/x, taking the stairs when needed; true when there */
@@ -62,7 +63,10 @@ function pathLength(a, goal) {
   return p.floor === goal.floor ? Math.abs(pos(a).x - goal.x) : Math.abs(pos(a).x - (p.floor ? STAIR.x1 : STAIR.x0)) + 170 + Math.abs(goal.x - (goal.floor ? STAIR.x1 : STAIR.x0));
 }
 function nearestSink(a) { return pathLength(a, SINKS[0]) < pathLength(a, SINKS[1]) ? SINKS[0] : SINKS[1]; }
-function calm(g, q) { q.state = 'idle'; q.timer = 0.8 + random(g) * 1.5; q.fire = null; q.goal = null; q.moving = false; }
+function calm(g, q) {
+  q.state = 'idle'; q.timer = 0.8 + random(g) * 1.5; q.fire = null; q.goal = null; q.moving = false;
+  if (q.stair !== null) { var up = q.face > 0 ? 1 : 0; q.state = 'walk'; q.goal = { floor: up, x: up ? STAIR.x1 : STAIR.x0 }; }   /* nobody parties on the stairs */
+}
 function pop(g, floor, x, lift, text) { g.pops.push({ floor: floor, x: x, lift: lift, text: text, t: 0 }); }
 
 function respond(g, q, thing) {
@@ -76,7 +80,7 @@ function putOut(g, thing) {
 }
 
 function guest(g, q, dt) {
-  var speed = T.guestSpeed + g.lit * 1.6, f = q.fire;
+  var speed = T.guestSpeed + g.lit * 0.8, f = q.fire;
   q.moving = false;
   if (q.state === 'hair') {                                      /* her own hair: straight to a sink */
     g.hair.burn += dt;
@@ -96,11 +100,15 @@ function guest(g, q, dt) {
 
   /* partying: stand about, look round, wander. Every turn is announced with a short "?" */
   if (q.warn > 0) { q.warn -= dt; if (q.warn <= 0) { if (q.goal && q.state === 'walk') q.face = q.goal.floor === q.floor ? (q.goal.x > q.x ? 1 : -1) : q.face; else q.face = -q.face; } return; }
-  if (q.state === 'walk') { if (walk(q, q.goal, speed, dt)) { calm(g, q); q.timer = Math.max(0.8, 2.6 - g.lit * 0.1) + random(g) * 2; } return; }
+  if (q.state === 'walk') { if (walk(q, q.goal, speed, dt)) { calm(g, q); q.timer = Math.max(1.2, 2.6 - g.lit * 0.1) + random(g) * 1.5; } return; }
   q.timer -= dt;
   if (q.timer > 0) return;
-  if (random(g) < 0.35) { q.warn = T.warn; q.timer = 1.2 + random(g) * 2; return; }
-  var floor = random(g) < 0.72 ? q.floor : 1 - q.floor, room = ROOMS[floor][Math.floor(random(g) * ROOMS[floor].length)];
+  /* at most one look round, then they move on, to another room, preferably a quiet one */
+  if (!q.turned && random(g) < 0.3) { q.turned = true; q.warn = T.warn; q.timer = 1 + random(g) * 1.5; return; }
+  q.turned = false;
+  var here = where(q), crowd = function (f, r) { return g.guests.filter(function (o) { var w = o.goal ? { floor: o.goal.floor, room: roomAt(o.goal.floor, o.goal.x)[0] } : where(o); return o !== q && w.floor === f && w.room === r[0]; }).length; };
+  var pick = function () { var f, r; do { f = random(g) < 0.72 ? here.floor : 1 - here.floor; r = ROOMS[f][Math.floor(random(g) * ROOMS[f].length)]; } while (f === here.floor && r[0] === here.room); return [f, r]; };
+  var a = pick(), b = pick(), best = crowd(a[0], a[1]) <= crowd(b[0], b[1]) ? a : b, floor = best[0], room = best[1];
   q.goal = { floor: floor, x: room[1] + 16 + random(g) * (room[2] - room[1] - 32) };
   q.state = 'walk';
   var dir = floor === q.floor ? q.goal.x - q.x : (floor ? STAIR.x0 : STAIR.x1) - q.x;
@@ -111,7 +119,7 @@ function bea(g) { return g.guests[0]; }
 /* what the lighter would catch from here: a flammable thing, or her hair from behind */
 function reachable(g) {
   var p = g.player, b = bea(g);
-  if (g.hair.state === 'ok' && b.stair === null && b.floor === p.floor && Math.abs(b.x - p.x) < 24 && (p.x - b.x) * b.face < 0 && roomAt(b.floor, b.x)[0] === roomAt(p.floor, p.x)[0]) return g.hair;
+  if (g.hair.state === 'ok' && b.stair === null && b.floor === p.floor && Math.abs(b.x - p.x) < T.hairReach && (p.x - b.x) * b.face < 0 && roomAt(b.floor, b.x)[0] === roomAt(p.floor, p.x)[0]) return g.hair;
   for (var i = 0; i < g.things.length; i++) { var t = g.things[i]; if (t.state === 'ok' && t.floor === p.floor && Math.abs(t.x - p.x) <= T.reach) return t; }
   return null;
 }

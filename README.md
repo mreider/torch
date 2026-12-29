@@ -11,7 +11,7 @@ Open `index.html` from a web server (GitHub Pages works as is). No build step.
 - Gamepads work too
 
 ## Rules
-You are Torch. Find what burns and light it while nobody in the room is facing you. One life.
+You are Torch. Find what burns and light it while nobody in the room can see you (their light cone shows how far). One life.
 
 ## Work on it
 - `game.js`: rules, `ui.js`: drawing, sound, controls

@@ -18,3 +18,6 @@ const light = g => { M.update(g, { fire: true }, dt); run(g, {}, 1.2); };
 { const g = fresh(); const b = g.guests[0]; b.floor = 0; b.x = 240; b.face = 1; g.player.x = 222; light(g); assert(g.hair.state === 'fire' && b.state === 'hair'); run(g, {}, 20); assert(g.hair.state === 'done' && g.score >= 500); ok('the hairdo, from behind'); }
 { const g = fresh(); const b = g.guests[0]; b.floor = 0; b.x = 240; b.face = -1; g.player.x = 222; M.update(g, { fire: true }, dt); assert(g.state === 'caught'); ok('the hairdo, from the front'); }
 for (const d of M.THINGS) assert(d[2] >= 18 && d[2] <= 622); ok('everything can be walked to');
+{ const g = fresh(); g.player.x = 110; const q = g.guests[1]; q.floor = 0; q.x = 280; q.face = -1; M.update(g, { fire: true }, dt); assert(g.state === 'play'); ok('too far away to make you out'); }
+{ let worst = 0; for (let s = 1; s <= 20; s++) { const g = M.create(s * 99), last = g.guests.map(() => ['', 0]); for (let i = 0; i < 60 * 180; i++) { M.update(g, {}, dt); g.guests.forEach((q, n) => { const p = M.pos(q), k = Math.round(p.x) + ',' + Math.round(p.y); if (last[n][0] === k) worst = Math.max(worst, last[n][1] += dt); else last[n] = [k, 0]; }); } }
+  assert(worst < 9, 'someone stood still for ' + worst); ok('nobody stays put for long'); }

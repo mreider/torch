@@ -19,7 +19,7 @@ function play(seed) {
         const me = M.where(p), room = M.ROOMS[me.floor].find(r => r[0] === me.room), x = M.pos(p).x;
         const soon = g.guests.some(q => {
           const a = M.where(q), at = M.pos(q).x, here = a.floor === me.floor && a.room === me.room;
-          if (here) return M.sees(g, q) || q.warn > 0 || q.state === 'alarm' || q.state === 'fill' || (q.moving && (x - at) * q.face > -40);
+          if (here) return M.sees(g, q) || (q.warn > 0 && Math.abs(x - at) < M.T.sight) || q.state === 'alarm' || q.state === 'fill' || (q.moving && (x - at) * q.face > -30 && (x - at) * q.face < M.T.sight + 30);
           const near = a.floor === me.floor && (at < room[1] ? room[1] - at : at - room[2]) < 90;
           return near && (q.moving || q.state === 'fill' || q.state === 'alarm') && (x - at) * q.face > 0;
         });
