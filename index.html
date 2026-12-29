@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Torch</title>
+<link rel="icon" type="image/png" href="img/icon.png">
+<style>
+html,body{margin:0;height:100%;background:#0b0820;overflow:hidden;touch-action:none}
+body{display:flex;align-items:center;justify-content:center;flex-direction:column}
+canvas{image-rendering:pixelated;width:min(100vw,calc(100vh * 640 / 420));aspect-ratio:640/420}
+#pad{display:none;width:100%;justify-content:space-between;padding:8px 12px;box-sizing:border-box;position:fixed;bottom:0}
+#pad button{width:56px;height:56px;margin:3px;border-radius:12px;border:2px solid #8c86c8;background:#241a50cc;color:#fff;font:bold 20px monospace;user-select:none;-webkit-user-select:none}
+#pad #fire{width:84px;height:84px;border-radius:50%;border-color:#ffb020;background:#7a2a20cc}
+@media (pointer:coarse){#pad{display:flex;align-items:flex-end}}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="840" aria-label="Torch, a game"></canvas>
+<div id="pad"><div><button data-k="left">&#9664;</button><button data-k="up">&#9650;</button><button data-k="down">&#9660;</button><button data-k="right">&#9654;</button></div><button id="fire" data-k="fire">LIGHT</button></div>
+<script src="game.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
